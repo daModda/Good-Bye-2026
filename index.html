@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bye Bye 2026!</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body { margin: 0; padding: 10px; background: #090a0f; color: #0f0; font-family: monospace; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; touch-action: none; }
+  h1 { margin: 0 0 8px; font-size: 18px; text-shadow: 0 0 8px #0f0; }
+  canvas { width: 100%; max-width: 420px; height: auto; aspect-ratio: 3 / 4; border: 2px solid #0f0; background: #000; touch-action: none; }
+  p { font-size: 12px; color: #888; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>🚀 SILVESTER-MISSION 2026 🚀</h1>
+<canvas id="g" width="360" height="480"></canvas>
+<p>Ton an! Finger gedrückt halten & ziehen</p>
+<script>
+const c = document.getElementById('g'), ctx = c.getContext('2d');
+let state = 'START', ship = { x: 160, y: 425, w: 40, h: 20 };
+let bullets = [], targets = [], enemies = [], particles = [], stars = [];
+let touch = false, lastShot = 0, shake = 0, fwTimer = 0, enTimer = 0, actx = null;
+
+function snd(type) {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  const t = actx.currentTime;
+  if (type === 'laser') {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(880, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.08);
+    g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.08);
+  } else if (type === 'boom') {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.16);
+    g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.16);
+  } else if (type === 'win') {
+    [523, 659, 784, 1046, 784, 1046].forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.setValueAtTime(f, t + i * 0.12);
+      g.gain.setValueAtTime(0.1, t + i * 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.22);
+      o.connect(g); g.connect(actx.destination); o.start(t + i * 0.12); o.stop(t + i * 0.12 + 0.22);
+    });
+  }
+}
+
+for (let i = 0; i < 40; i++) stars.push({ x: Math.random() * 360, y: Math.random() * 480, s: Math.random() * 2 + 1, v: Math.random() * 1.5 + 0.5 });
+
+const pat = ["111011101110111", "001010100010100", "111010101110111", "100010101000101", "111011101110111"];
+const cols = ['#ff0055', '#ff5500', '#ffcc00', '#00ffcc', '#ff00ff'];
+for (let r = 0; r < 5; r++) for (let col = 0; col < 15; col++) if (pat[r][col] === '1') targets.push({ x: 30 + col * 20, y: 50 + r * 22, w: 16, h: 16, c: cols[r] });
+
+const icons = ['👾', '💣', '⏰', '🦠'];
+function addEnemy() { enemies.push({ x: Math.random() * 300 + 30, y: 175, vx: (Math.random() > 0.5 ? 1 : -1) * 1.2, vy: 0.35, i: icons[Math.floor(Math.random() * 4)] }); }
+
+function boom(x, y, col, n, m = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.28, sp = (Math.random() * 3 + 1) * m;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, l: 1, d: Math.random() * 0.03 + 0.015, c: col, s: Math.random() * 4 + 2 });
+  }
+}
+
+function move(cx) {
+  const r = c.getBoundingClientRect();
+  ship.x = Math.max(0, Math.min(320, (cx - r.left) * (360 / r.width) - 20));
+}
+
+function start(cx) {
+  snd('laser');
+  if (state === 'START') { state = 'PLAY'; addEnemy(); }
+  touch = true; move(cx);
+}
+
+c.addEventListener('touchstart', e => { e.preventDefault(); start(e.touches[0].clientX); }, { passive: false });
+c.addEventListener('touchmove', e => { e.preventDefault(); if (touch) move(e.touches[0].clientX); }, { passive: false });
+c.addEventListener('touchend', () => touch = false);
+c.addEventListener('mousedown', e => start(e.clientX));
+c.addEventListener('mousemove', e => { if (touch) move(e.clientX); });
+window.addEventListener('mouseup', () => touch = false);
+
+function loop(ts) {
+  ctx.save();
+  ctx.clearRect(0, 0, 360, 480);
+  if (shake > 0) { ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6); shake--; }
+
+  ctx.fillStyle = '#fff';
+  stars.forEach(s => { s.y += s.v; if (s.y > 480) { s.y = 0; s.x = Math.random() * 360; } ctx.globalAlpha = 0.6; ctx.fillRect(s.x, s.y, s.s, s.s); });
+  ctx.globalAlpha = 1;
+
+  if (state === 'START') {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0f0'; ctx.font = 'bold 24px monospace'; ctx.fillText('BEREIT FÜR 2027?', 180, 130);
+    ctx.fillStyle = '#fff'; ctx.font = '15px monospace'; ctx.fillText('1. Ballere das alte Jahr', 180, 185);
+    ctx.fillStyle = '#ff0055'; ctx.font = 'bold 20px monospace'; ctx.fillText('» 2026 «', 180, 212);
+    ctx.fillStyle = '#fff'; ctx.font = '15px monospace'; ctx.fillText('komplett weg!', 180, 238);
+    ctx.fillText('2. Erledige dabei die', 180, 275); ctx.fillText('fliegenden 2026-Altlasten!', 180, 298);
+    ctx.fillStyle = Math.sin(ts / 200) > 0 ? '#0ff' : '#ff0'; ctx.font = 'bold 18px monospace'; ctx.fillText('▶ TIPPEN ZUM STARTEN ◀', 180, 375);
+    ctx.restore(); requestAnimationFrame(loop); return;
+  }
+
+  if (touch && ts - lastShot > 150 && state === 'PLAY') { bullets.push({ x: ship.x + 18, y: ship.y - 6 }); snd('laser'); lastShot = ts; }
+  if (state === 'PLAY' && ts - enTimer > 2200 && enemies.length < 4) { addEnemy(); enTimer = ts; }
+
+  ctx.fillStyle = '#0f0';
+  ctx.fillRect(ship.x, ship.y, 40, 14); ctx.fillRect(ship.x + 8, ship.y - 6, 24, 6); ctx.fillRect(ship.x + 17, ship.y - 12, 6, 6);
+  ctx.fillStyle = Math.random() > 0.5 ? '#fa0' : '#f04'; ctx.fillRect(ship.x + 14, ship.y + 14, 12, Math.random() * 8 + 4);
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    let b = bullets[i]; b.y -= 9; ctx.fillStyle = '#0ff'; ctx.fillRect(b.x, b.y, 4, 14);
+    if (b.y < 0) { bullets.splice(i, 1); continue; }
+    let hit = false;
+    for (let ti = targets.length - 1; ti >= 0; ti--) {
+      let t = targets[ti];
+      if (b.x < t.x + t.w && b.x + 4 > t.x && b.y < t.y + t.h && b.y + 14 > t.y) {
+        boom(t.x + 8, t.y + 8, t.c, 14); snd('boom'); shake = 4; targets.splice(ti, 1); bullets.splice(i, 1); hit = true; break;
+      }
+    }
+    if (hit) continue;
+    for (let ei = enemies.length - 1; ei >= 0; ei--) {
+      let e = enemies[ei];
+      if (b.x < e.x + 14 && b.x + 4 > e.x - 14 && b.y < e.y + 14 && b.y + 14 > e.y - 14) {
+        boom(e.x, e.y, '#0ff', 16); snd('boom'); shake = 3; enemies.splice(ei, 1); bullets.splice(i, 1); break;
+      }
+    }
+  }
+
+  const fl = Math.sin(ts / 250) * 3;
+  targets.forEach(t => { ctx.fillStyle = t.c; ctx.fillRect(t.x, t.y + fl, t.w, t.h); ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(t.x, t.y + fl, t.w, 4); });
+
+  ctx.font = '22px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  enemies.forEach(e => { e.x += e.vx; e.y += e.vy; if (e.x < 20 || e.x > 340) e.vx *= -1; if (e.y > 380) e.y = 175; ctx.fillText(e.i, e.x, e.y); });
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    let p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.l -= p.d;
+    if (p.l <= 0) { particles.splice(i, 1); continue; }
+    ctx.globalAlpha = p.l; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.s, p.s);
+  }
+  ctx.globalAlpha = 1;
+
+  if (targets.length === 0) {
+    if (state !== 'WIN') { state = 'WIN'; snd('win'); }
+    enemies = [];
+    if (ts - fwTimer > 450) { boom(Math.random() * 280 + 40, Math.random() * 180 + 40, cols[Math.floor(Math.random() * 5)], 35, 1.4); snd('boom'); fwTimer = ts; }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 26px monospace'; ctx.fillText('2026 ERLEDIGT!', 180, 220);
+    ctx.fillStyle = Math.sin(ts / 150) > 0 ? '#0f0' : '#ff0'; ctx.font = 'bold 30px monospace'; ctx.fillText('PROSIT 2027!', 180, 265);
+  }
+  ctx.restore();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
